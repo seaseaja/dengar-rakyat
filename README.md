@@ -1,5 +1,21 @@
 # Dengar Rakyat
 
+> **Citizen complaint platform** — residents report public issues (with photos and location), local
+> officers handle them inside their own administrative region, and central admins see national aggregates.
+
+**Highlights**
+
+- Four roles with region-scoped access control: Warga (citizen), Petugas Pos, Admin Pemda, Admin Pusat
+- Report lifecycle with status history written in DB transactions, opt-in public feed with comments
+- Dashboards with charts per role (Recharts) and national/regional aggregation
+- Security work across four iterations: argon2 password hashing, CSRF tokens, AES encryption + HMAC
+  for personal data, path-traversal-safe photo serving, rate limiting, tamper-evident audit log,
+  SAST/DAST reports included in the repo
+
+**Tech:** Next.js 16 (App Router) · React 19 · TypeScript · MySQL 8 · Tailwind CSS 4 · Recharts · sharp
+
+---
+
 Platform pengaduan warga berbasis Next.js dan MySQL. Status ini mencatat pemeriksaan Iterasi 4 per 17 November 2026; aplikasi **belum dinyatakan siap produksi**.
 
 ## Menjalankan lokal
