@@ -20,21 +20,77 @@ Platform pengaduan warga berbasis Next.js dan MySQL. Status ini mencatat pemerik
 
 ## Menjalankan lokal
 
-1. Gunakan Node.js versi yang didukung Next.js 16 dan MySQL 8.
-2. Buat database `dengar_rakyat`, impor `db/dengar_rakyat.sql`, lalu jalankan migrasi `db/migrations/004_iteration_4.sql` sampai `007_audit_payload_hashes.sql` satu kali dan berurutan.
-3. Isi `.env.local`:
+### 1. Prasyarat
 
-   ```env
-   DATABASE_URL=mysql://user:password@127.0.0.1:3306/dengar_rakyat
-   ENCRYPTION_KEY=<64-digit-hex>
-   HMAC_KEY=<64-digit-hex>
-   CSRF_SECRET=<random-secret-minimum-32-characters>
-   TRUST_PROXY_HEADERS=false
-   ```
+- **Node.js 20.9 atau lebih baru** (disarankan Node 22 LTS) beserta npm. Cek dengan `node -v`.
+- **MySQL 8** (bisa lewat XAMPP/Laragon, Docker, atau instalasi biasa) dan klien `mysql` atau phpMyAdmin.
+- Git.
+- Koneksi internet saat `npm install` dan saat mengimpor data wilayah.
 
-   Buat dua key hex independen masing-masing 32 byte. Jangan pakai akun MySQL `root` di deployment.
-4. Impor master wilayah resmi sebelum registrasi atau membuat akun demo: `npx tsx scripts/seed-wilayah.ts` hanya cocok untuk data seed pengembangan yang disediakan script.
-5. Jalankan `npm install`, `npm run dev`, lalu buka `http://localhost:3000`.
+### 2. Clone dan install dependensi
+
+```bash
+git clone https://github.com/seaseaja/dengar-rakyat.git
+cd dengar-rakyat
+npm install
+```
+
+### 3. Siapkan database
+
+Buat database dan user khusus aplikasi (jangan pakai `root` di deployment):
+
+```sql
+CREATE DATABASE dengar_rakyat CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'dengar'@'localhost' IDENTIFIED BY 'ganti-password-ini';
+GRANT ALL PRIVILEGES ON dengar_rakyat.* TO 'dengar'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+Dari folder project, impor skema dasar lalu jalankan migrasi **satu kali, berurutan**:
+
+```bash
+mysql -u dengar -p dengar_rakyat -e "source db/dengar_rakyat.sql"
+mysql -u dengar -p dengar_rakyat -e "source db/migrations/004_iteration_4.sql"
+mysql -u dengar -p dengar_rakyat -e "source db/migrations/005_application_schema_alignment.sql"
+mysql -u dengar -p dengar_rakyat -e "source db/migrations/006_citizen_feed.sql"
+mysql -u dengar -p dengar_rakyat -e "source db/migrations/007_audit_payload_hashes.sql"
+```
+
+Perintah `-e "source ..."` berjalan sama di PowerShell, CMD, maupun bash. Kalau memakai phpMyAdmin, pilih database `dengar_rakyat` lalu impor file-file di atas lewat tab **Import** dengan urutan yang sama.
+
+### 4. Buat file `.env.local`
+
+Buat file `.env.local` di root project:
+
+```env
+DATABASE_URL=mysql://dengar:ganti-password-ini@127.0.0.1:3306/dengar_rakyat
+ENCRYPTION_KEY=<64-digit-hex>
+HMAC_KEY=<64-digit-hex>
+CSRF_SECRET=<random-secret-minimum-32-characters>
+TRUST_PROXY_HEADERS=false
+```
+
+Buat nilai acak untuk `ENCRYPTION_KEY`, `HMAC_KEY`, dan `CSRF_SECRET`. Jalankan perintah ini tiga kali dan pakai hasil yang berbeda untuk masing-masing:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+- `ENCRYPTION_KEY` dan `HMAC_KEY` wajib tepat 64 karakter hex (32 byte) dan harus berbeda. Jangan ganti key ini setelah ada data, karena data pribadi yang sudah terenkripsi tidak akan bisa dibaca lagi.
+- Jika password MySQL mengandung karakter khusus seperti `@`, `#`, atau `/`, tulis dalam bentuk URL-encoded di `DATABASE_URL`.
+- File `.env.local` sudah masuk `.gitignore`. Jangan commit file ini.
+
+### 5. Impor data wilayah
+
+Registrasi dan akun demo membutuhkan master wilayah (provinsi, kota/kabupaten, kecamatan):
+
+```bash
+npx tsx scripts/seed-wilayah.ts
+```
+
+Script ini mengambil data dari wilayah.id, jadi butuh internet. Script ini hanya cocok untuk data pengembangan. Untuk deployment, impor master wilayah resmi.
+
+### 6. (Opsional) Buat akun demo
 
 Seed akun untuk mencoba semua role di database lokal:
 
@@ -51,6 +107,33 @@ node scripts/seed-demo-users.js
 | Warga | `siti@example.com` | `warga123` | Kecamatan Koja |
 
 Akun ini hanya untuk pengembangan lokal. Script aman dijalankan ulang: hanya akun demo pada daftar tersebut yang diperbaiki, dan ia menolak database selain `dengar_rakyat` di localhost.
+
+### 7. Jalankan aplikasi
+
+```bash
+npm run dev
+```
+
+Buka `http://localhost:3000`, lalu login dengan salah satu akun demo di atas atau daftar akun warga baru.
+
+Untuk mode produksi di lokal:
+
+```bash
+npm run build
+npm start
+```
+
+### Masalah umum
+
+| Gejala | Penyebab dan solusi |
+|---|---|
+| `ENCRYPTION_KEY harus 64 karakter hex` / `HMAC_KEY harus 64 karakter hex` | Key di `.env.local` kosong atau panjangnya salah. Buat ulang dengan perintah di langkah 4. |
+| `ECONNREFUSED 127.0.0.1:3306` | MySQL belum jalan, atau host/port di `DATABASE_URL` salah. |
+| `Access denied for user` | User/password di `DATABASE_URL` salah atau belum diberi `GRANT` ke `dengar_rakyat`. |
+| `Table ... doesn't exist` / `Unknown column` | Skema dasar atau salah satu migrasi belum dijalankan. Ulangi langkah 3 sesuai urutan. |
+| Pilihan wilayah kosong saat registrasi | Data wilayah belum diimpor. Jalankan langkah 5. |
+| `npm install` gagal di `argon2` atau `sharp` | Versi Node terlalu lama, atau build tools belum ada. Pakai Node 20.9+ lalu ulangi `npm install`. |
+| `.env.local belum tersedia` saat menjalankan script | Jalankan script dari root project, di folder yang sama dengan `.env.local`. |
 
 Di deployment belakang reverse proxy, set `TRUST_PROXY_HEADERS=true` hanya jika proxy membuang header forwarding dari klien dan menulis nilainya sendiri. Rate limiter masih berada di memori proses dan tidak cukup untuk beberapa instance.
 
